@@ -45,6 +45,13 @@
    */
   let liveWidth: number | null = null;
   let resizing = false;
+  /**
+   * Cleanup for an in-progress pointer drag, if any. Lets onDestroy
+   * release the document-level listeners if we unmount mid-drag.
+   */
+  let activeResizeStop: (() => void) | null = null;
+  /** Escape handler of the active drag, referenced by `stop`. */
+  let activeResizeCancel: ((e: KeyboardEvent) => void) | null = null;
 
   let viewportWidth =
     typeof window !== 'undefined' ? window.innerWidth : MIN_WIDTH;
@@ -101,34 +108,44 @@
     // the width the sidebar had when the drag started. Setting
     // liveWidth to null first keeps stop() from committing the
     // abandoned value.
-    const onCancel = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      liveWidth = null;
-      stop();
-    };
+    // Defined before onCancel so no handler refers to a later
+    // declaration (no-use-before-define); Escape cancellation goes
+    // through the `activeResizeCancel` variable instead.
     const stop = () => {
       handle.removeEventListener('pointermove', onMove);
       handle.removeEventListener('pointerup', stop);
       handle.removeEventListener('pointercancel', stop);
       handle.removeEventListener('lostpointercapture', stop);
-      document.removeEventListener('keydown', onCancel);
+      if (activeResizeCancel) {
+        document.removeEventListener('keydown', activeResizeCancel);
+      }
       if (liveWidth !== null) {
         tableSidebarWidth.set(liveWidth);
       }
       liveWidth = null;
       resizing = false;
       document.body.classList.remove('sidebar-resizing');
+      activeResizeStop = null;
+      activeResizeCancel = null;
+    };
+    const onCancel = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      liveWidth = null;
+      stop();
     };
     handle.addEventListener('pointermove', onMove);
     handle.addEventListener('pointerup', stop);
     handle.addEventListener('pointercancel', stop);
     handle.addEventListener('lostpointercapture', stop);
     document.addEventListener('keydown', onCancel);
+    activeResizeStop = stop;
+    activeResizeCancel = onCancel;
   }
 
   onDestroy(() => {
-    // If we unmount mid-drag, the body class would otherwise stick
-    // around until the next mount.
+    // Unmount mid-drag: release the pointer listeners and the keydown
+    // listener on document, which would otherwise leak.
+    activeResizeStop?.();
     document.body.classList.remove('sidebar-resizing');
   });
 
@@ -159,7 +176,9 @@
     }
   }
 
-  $: tables = [...($currentTables ?? [])];
+  $: tables = [...$currentTables];
+  // `Schema.name` is itself a store, so this two-step chain lets
+  // Svelte auto-subscribe to both.
   $: schemaNameStore = $currentSchema?.name;
   $: schemaName = $schemaNameStore ?? '';
   $: isActive = (t: Table) => t.oid === table.oid;
@@ -210,6 +229,9 @@
         {/each}
       </ul>
     </nav>
+    <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
+    <!-- A focusable separator is the WAI-ARIA splitter pattern; the
+         Svelte a11y lint rule does not recognize it. -->
     <div
       class="resize-handle"
       role="separator"
