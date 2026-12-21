@@ -3,6 +3,7 @@
     faChevronLeft,
     faChevronRight,
   } from '@fortawesome/free-solid-svg-icons';
+  import { onDestroy, tick } from 'svelte';
   import { _ } from 'svelte-i18n';
 
   import type { Table } from '@mathesar/models/Table';
@@ -30,6 +31,13 @@
   const MIN_WIDTH = 160;
   const MAX_WIDTH = 480;
   const KEYBOARD_RESIZE_STEP = 16;
+  /**
+   * Horizontal space kept for the table area when the viewport is too
+   * narrow to fit the full saved sidebar width.
+   */
+  const MIN_TABLE_AREA_WIDTH = 80;
+  /** Fallback width for viewports narrower than this plus the reserve. */
+  const ABSOLUTE_MIN_WIDTH = 120;
 
   /**
    * Width currently being dragged. Kept separately from the store so we
@@ -38,32 +46,72 @@
   let liveWidth: number | null = null;
   let resizing = false;
 
+  let viewportWidth =
+    typeof window !== 'undefined' ? window.innerWidth : MIN_WIDTH;
+
   $: width = Math.min(
     MAX_WIDTH,
     Math.max(MIN_WIDTH, liveWidth ?? $tableSidebarWidth),
+  );
+  /**
+   * The width actually rendered: the saved/preferred width clamped to
+   * what the viewport can afford, so the collapse button and resize
+   * handle never end up off-screen (see audit finding #2). The saved
+   * value is left untouched, so the preference is restored on wider
+   * viewports.
+   */
+  $: effectiveWidth = Math.max(
+    Math.min(ABSOLUTE_MIN_WIDTH, viewportWidth),
+    Math.min(width, viewportWidth - MIN_TABLE_AREA_WIDTH),
   );
 
   function setClampedWidth(w: number) {
     tableSidebarWidth.set(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, w)));
   }
 
+  /** Move focus to the counterpart control after the {#if} branch swap. */
+  async function toggleVisibility(visible: boolean) {
+    tableSidebarVisible.set(visible);
+    await tick();
+    const selector = visible ? '.tables-sidebar .collapse' : '.expand-fab';
+    document.querySelector<HTMLElement>(selector)?.focus();
+  }
+
   function startResize(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== 0) return;
     const handle = event.currentTarget;
     if (!(handle instanceof HTMLElement)) return;
     const sidebarEl = handle.closest<HTMLElement>('.tables-sidebar');
     if (!sidebarEl) return;
     event.preventDefault();
+    try {
+      handle.setPointerCapture(event.pointerId);
+    } catch {
+      // Without capture we skip the drag entirely rather than risk a
+      // half-initialized session whose cleanup would never run.
+      return;
+    }
     resizing = true;
     document.body.classList.add('sidebar-resizing');
-    handle.setPointerCapture(event.pointerId);
     const { left } = sidebarEl.getBoundingClientRect();
     const onMove = (e: PointerEvent) => {
       liveWidth = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, e.clientX - left));
+    };
+    // ARIA separator pattern: Escape cancels the drag and reverts to
+    // the width the sidebar had when the drag started. Setting
+    // liveWidth to null first keeps stop() from committing the
+    // abandoned value.
+    const onCancel = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      liveWidth = null;
+      stop();
     };
     const stop = () => {
       handle.removeEventListener('pointermove', onMove);
       handle.removeEventListener('pointerup', stop);
       handle.removeEventListener('pointercancel', stop);
+      handle.removeEventListener('lostpointercapture', stop);
+      document.removeEventListener('keydown', onCancel);
       if (liveWidth !== null) {
         tableSidebarWidth.set(liveWidth);
       }
@@ -74,7 +122,15 @@
     handle.addEventListener('pointermove', onMove);
     handle.addEventListener('pointerup', stop);
     handle.addEventListener('pointercancel', stop);
+    handle.addEventListener('lostpointercapture', stop);
+    document.addEventListener('keydown', onCancel);
   }
+
+  onDestroy(() => {
+    // If we unmount mid-drag, the body class would otherwise stick
+    // around until the next mount.
+    document.body.classList.remove('sidebar-resizing');
+  });
 
   function resetWidth() {
     tableSidebarWidth.set(DEFAULT_WIDTH);
@@ -109,11 +165,14 @@
   $: isActive = (t: Table) => t.oid === table.oid;
 </script>
 
+<svelte:window bind:innerWidth={viewportWidth} />
+
 {#if $tableSidebarVisible}
   <aside
+    id="tables-sidebar"
     class="tables-sidebar"
     class:resizing
-    style="width:{width}px; min-width:{width}px"
+    style="width:{effectiveWidth}px; min-width:{effectiveWidth}px"
     aria-label={$_('schema_tables')}
   >
     <div class="heading">
@@ -126,7 +185,8 @@
         title={$_('hide_sidebar')}
         aria-label={$_('hide_sidebar')}
         aria-expanded="true"
-        on:click={() => tableSidebarVisible.set(false)}
+        aria-controls="tables-sidebar"
+        on:click={() => toggleVisibility(false)}
       >
         <Icon data={faChevronLeft} />
       </button>
@@ -159,8 +219,8 @@
       title={$_('resize_sidebar_help')}
       aria-valuemin={MIN_WIDTH}
       aria-valuemax={MAX_WIDTH}
-      aria-valuenow={width}
-      aria-valuetext={`${width}px`}
+      aria-valuenow={effectiveWidth}
+      aria-valuetext={`${effectiveWidth}px`}
       on:pointerdown={startResize}
       on:dblclick={resetWidth}
       on:keydown={handleKeydown}
@@ -171,7 +231,8 @@
       title={$_('hide_sidebar')}
       aria-label={$_('hide_sidebar')}
       aria-expanded="true"
-      on:click={() => tableSidebarVisible.set(false)}
+      aria-controls="tables-sidebar"
+      on:click={() => toggleVisibility(false)}
     >
       <Icon data={faChevronLeft} />
     </button>
@@ -183,7 +244,7 @@
     title={$_('show_sidebar')}
     aria-label={$_('show_sidebar')}
     aria-expanded="false"
-    on:click={() => tableSidebarVisible.set(true)}
+    on:click={() => toggleVisibility(true)}
   >
     <Icon data={faChevronRight} />
   </button>
@@ -215,9 +276,12 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    right: -3px;
-    width: 7px;
-    z-index: 6;
+    /* Extends mostly outside the panel edge so the grab zone does not
+       sit under the collapse-fab; the fab (higher z-index) keeps the
+       few overlapping pixels for clicks. */
+    right: -8px;
+    width: 12px;
+    z-index: 5;
     padding: 0;
     border: none;
     background: none;
@@ -257,6 +321,16 @@
     color: var(--color-fg-base-muted);
     padding: 0 var(--sm1);
     border-radius: var(--border-radius-s);
+    /* min-width/24px lives on .collapse only: on the FABs it would
+       override their 13px visual width (CSS min-width beats width). */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .collapse {
+    /* WCAG 2.5.8: header button keeps a 24px target. */
+    min-width: 24px;
+    min-height: 24px;
   }
   .collapse :global(svg),
   .collapse-fab :global(svg),
@@ -291,7 +365,8 @@
     top: 50%;
     right: 0;
     transform: translateY(-50%);
-    z-index: 5;
+    /* Above the resize handle so the overlapping pixels stay clickable. */
+    z-index: 6;
     width: 13px;
     height: 44px;
     display: flex;
@@ -303,7 +378,7 @@
     background-color: var(--color-bg-base);
     padding: 0;
     line-height: 1;
-    overflow: hidden;
+    overflow: visible;
     /**
      * Rest-state visibility per theme: the dark theme needs a brighter
      * tab to stay visible against dark backgrounds, the light theme
@@ -313,6 +388,16 @@
     opacity: var(--fab-rest-opacity);
     box-shadow: -1px 1px 4px rgba(0, 0, 0, 0.12);
     transition: opacity 0.15s ease;
+    /* Invisible hit-area extension inwards: visual tab stays 13px,
+       clickable target reaches 24px (WCAG 2.5.8). */
+  }
+  .collapse-fab::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    left: -11px;
   }
   .collapse-fab:hover,
   .collapse-fab:focus-visible {
@@ -345,6 +430,14 @@
     background-color: var(--color-bg-base);
     box-shadow: 1px 1px 4px rgba(0, 0, 0, 0.12);
     transition: opacity 0.15s ease;
+  }
+  .expand-fab::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: -11px;
   }
   .expand-fab:hover,
   .expand-fab:focus-visible {
