@@ -35,10 +35,30 @@ export class TableInspector {
   }
 }
 
+/** The list of tables and views of the schema, beside the table sheet. */
+export class TablesSidebar {
+  readonly root: Locator;
+  readonly collapseButton: Locator;
+  readonly expandButton: Locator;
+  readonly resizer: Locator;
+
+  constructor(page: Page) {
+    this.root = page.getByRole('complementary', { name: 'Schema tables' });
+    this.collapseButton = page.getByRole('button', { name: 'Hide sidebar' });
+    this.expandButton = page.getByRole('button', { name: 'Show sidebar' });
+    this.resizer = page.getByRole('separator', { name: /Drag to resize/ });
+  }
+
+  link(name: string): Locator {
+    return this.root.getByRole('link', { name, exact: true });
+  }
+}
+
 export class TablePage {
   readonly heading: Locator;
   readonly sheet: Sheet;
   readonly inspector: TableInspector;
+  readonly tablesSidebar: TablesSidebar;
   readonly inspectorToggle: Locator;
   readonly newRecordButton: Locator;
   readonly recordCount: Locator;
@@ -54,6 +74,7 @@ export class TablePage {
     this.heading = page.getByRole('heading', { level: 1 });
     this.sheet = new Sheet(page);
     this.inspector = new TableInspector(page);
+    this.tablesSidebar = new TablesSidebar(page);
     this.inspectorToggle = page.getByRole('button', { name: 'Inspector' });
     const statusPane = page.locator('.status-pane');
     this.newRecordButton = statusPane.getByRole('button', {
