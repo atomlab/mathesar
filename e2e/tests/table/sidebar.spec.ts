@@ -84,31 +84,6 @@ test.describe('the tables sidebar', () => {
     await expect(tablesSidebar.collapseButton).toBeFocused();
   });
 
-  test('resizes with the keyboard and remembers the width', async ({
-    page,
-    books,
-  }) => {
-    const tablePage = new TablePage(page);
-    await tablePage.goto(books);
-    const { resizer, root } = tablePage.tablesSidebar;
-
-    await resizer.focus();
-    await page.keyboard.press('Home');
-    await expect(resizer).toHaveAttribute('aria-valuenow', '160');
-    await page.keyboard.press('ArrowRight');
-    await expect(resizer).toHaveAttribute('aria-valuenow', '170');
-    await page.keyboard.press('End');
-    await expect(resizer).toHaveAttribute('aria-valuenow', '480');
-    await expect(root).toHaveCSS('width', '480px');
-
-    await page.reload();
-    await tablePage.expectLoaded();
-    await expect(tablePage.tablesSidebar.resizer).toHaveAttribute(
-      'aria-valuenow',
-      '480',
-    );
-  });
-
   test('keeps the view state when the active table is clicked', async ({
     page,
     books,

@@ -658,7 +658,6 @@
   "rename_view_with_name": "Rename View [viewName]",
   "required_hidden_columns_made_visible": "Required hidden columns were made visible.",
   "reset": "Reset",
-  "resize_sidebar_help": "Drag to resize. Use Left and Right arrow keys to resize with the keyboard, or double-click to reset the width.",
   "resources": "Resources",
   "restrict_to_unique": "Restrict to Unique",
   "restrict_to_unique_help": "Ensures all values in this column are unique. Ideal for IDs, usernames, and other unique identifiers.",

@@ -8,7 +8,7 @@
   import LayoutWithHeader from '@mathesar/layouts/LayoutWithHeader.svelte';
   import type { Table } from '@mathesar/models/Table';
   import { makeSimplePageTitle } from '@mathesar/pages/pageTitleUtils';
-  import TablesSidebar from '@mathesar/pages/table/TablesSidebar.svelte';
+  import WithTablesSidebar from '@mathesar/pages/table/WithTablesSidebar.svelte';
   import {
     Meta,
     TabularData,
@@ -74,8 +74,7 @@
 <svelte:head><title>{makeSimplePageTitle(table.name)}</title></svelte:head>
 
 <LayoutWithHeader fitViewport restrictWidth={false}>
-  <div class="table-page">
-    <TablesSidebar {table} />
+  <WithTablesSidebar {table}>
     <div class="table-main">
       <ActionsPane />
       {#if $currentRolePrivileges.has('SELECT')}
@@ -92,21 +91,14 @@
         </div>
       {/if}
     </div>
-  </div>
+  </WithTablesSidebar>
 </LayoutWithHeader>
 
 <style>
-  .table-page {
-    display: flex;
-    height: 100%;
-    min-height: 0;
-    position: relative;
-  }
   .table-main {
     display: grid;
     grid-template: auto 1fr / 1fr;
     height: 100%;
-    flex: 1;
     min-width: 0;
   }
   .warning {

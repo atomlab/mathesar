@@ -40,13 +40,11 @@ export class TablesSidebar {
   readonly root: Locator;
   readonly collapseButton: Locator;
   readonly expandButton: Locator;
-  readonly resizer: Locator;
 
   constructor(page: Page) {
     this.root = page.getByRole('complementary', { name: 'Schema tables' });
     this.collapseButton = page.getByRole('button', { name: 'Hide sidebar' });
     this.expandButton = page.getByRole('button', { name: 'Show sidebar' });
-    this.resizer = page.getByRole('separator', { name: /Drag to resize/ });
   }
 
   link(name: string): Locator {
