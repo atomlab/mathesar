@@ -29,6 +29,10 @@ export const LOCAL_STORAGE_KEYS = {
   dataExplorerLeftSidebarWidth: 'data-explorer-left-sidebar-width',
   dataExplorerRightSidebarWidth: 'data-explorer-right-sidebar-width',
 
+  // Tables sidebar
+  tableSidebarVisible: 'table-sidebar-visible',
+  tableSidebarWidth: 'table-sidebar-width',
+
   // Data forms
   dataFormInspectorVisible: 'data-form-inspector-visible',
   dataFormInspectorWidth: 'data-form-inspector-width',
@@ -42,6 +46,16 @@ export const tableInspectorWidth = new LocalStorageStore({
 export const tableInspectorVisible = new LocalStorageStore({
   key: LOCAL_STORAGE_KEYS.tableInspectorVisible,
   defaultValue: true,
+});
+
+export const tableSidebarVisible = new LocalStorageStore({
+  key: LOCAL_STORAGE_KEYS.tableSidebarVisible,
+  defaultValue: true,
+});
+
+export const tableSidebarWidth = new LocalStorageStore({
+  key: LOCAL_STORAGE_KEYS.tableSidebarWidth,
+  defaultValue: 220,
 });
 
 export const tableInspectorTablePropertiesVisible = new LocalStorageStore({
