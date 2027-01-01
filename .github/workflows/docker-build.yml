@@ -11,9 +11,9 @@ on:
         description: "branch or commit sha to build"
         required: true
       tag:
-        description: "extra image tag suffix (optional)"
+        description: "optional tag prefix"
         required: false
-        default: "test"
+        default: ""
 permissions:
   contents: read
   packages: write
@@ -30,6 +30,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: compute tag
+        id: tag
+        run: |
+          # <date>-<branch>-<sha7>: дата UTC, ветка/реф без недопустимых
+          # для docker-тега символов (/ -> -, прочее -> -), sha собранного коммита.
+          date=$(date -u +%Y%m%d%H%M%S)
+          branch=${{ inputs.ref }}
+          branch=${branch#refs/heads/}
+          branch=$(printf '%s' "$branch" | sed 's|/|-|g' | tr -c 'a-zA-Z0-9._-' '-' | sed 's/-*$//')
+          sha=$(git rev-parse --short=7 HEAD)
+          prefix=${{ inputs.tag }}
+          echo "tag=${prefix:+$prefix-}${date}-${branch}-${sha}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -37,4 +49,4 @@ jobs:
           push: true
           provenance: false
           tags: |
-            ghcr.io/atomlab/mathesar:${{ inputs.tag }}-${{ inputs.ref }}
+            ghcr.io/atomlab/mathesar:${{ steps.tag.outputs.tag }}
