@@ -29,9 +29,10 @@ jobs:
       - name: compute tag
         id: tag
         run: |
-          # <date>-<branch>-<sha7>: дата UTC, ветка/реф без недопустимых
+          # <date>-<branch>-<sha7>: дата UTC (YYYYMMDD, без времени — пересборка
+          # того же sha перезаписывает образ с тем же тегом), ветка/реф без недопустимых
           # для docker-тега символов (/ -> -, прочее -> -), sha собранного коммита.
-          date=$(date -u +%Y%m%d%H%M%S)
+          date=$(date -u +%Y%m%d)
           branch=${{ inputs.ref }}
           branch=${branch#refs/heads/}
           branch=$(printf '%s' "$branch" | sed 's|/|-|g' | tr -c 'a-zA-Z0-9._-' '-' | sed 's/-*$//')
