@@ -1,5 +1,7 @@
 name: docker-build
 on:
+  # Push-триггер нужен для регистрации workflow: GitHub видит workflow,
+  # существующий только вне default-ветки, только после первого запуска.
   push:
     branches: [ci]
     paths: [".github/workflows/**"]
