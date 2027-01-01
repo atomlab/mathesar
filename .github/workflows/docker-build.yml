@@ -10,10 +10,6 @@ on:
       ref:
         description: "branch or commit sha to build"
         required: true
-      tag:
-        description: "optional tag prefix"
-        required: false
-        default: ""
 permissions:
   contents: read
   packages: write
@@ -40,8 +36,7 @@ jobs:
           branch=${branch#refs/heads/}
           branch=$(printf '%s' "$branch" | sed 's|/|-|g' | tr -c 'a-zA-Z0-9._-' '-' | sed 's/-*$//')
           sha=$(git rev-parse --short=7 HEAD)
-          prefix=${{ inputs.tag }}
-          echo "tag=${prefix:+$prefix-}${date}-${branch}-${sha}" >> "$GITHUB_OUTPUT"
+          echo "tag=${date}-${branch}-${sha}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
